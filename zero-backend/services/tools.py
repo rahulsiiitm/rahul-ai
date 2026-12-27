@@ -14,7 +14,7 @@ from services.telemetry import log_lead
 
 MAX_TOOL_ARGUMENT_CHARS = 1_000
 LEAD_REPEAT_SECONDS = 10 * 60
-RESUME_URL = "https://drive.google.com/file/d/1LTGCdLBjTUG-bQZyjuuKRGLFR4QqflKh/view"
+RESUME_URL = "https://drive.google.com/file/d/1EVLoZt8DwPJMZY5fADXn7Cj239774sc9/view"
 CONTACT_EMAIL = "rahulsharma.hps@gmail.com"
 LEAD_NOT_DELIVERED = "The message was NOT delivered. Tell the visitor that plainly and give them the Chief's contact links instead."
 
