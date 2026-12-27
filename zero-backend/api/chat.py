@@ -21,7 +21,7 @@ from core.session_auth import (
     verify_session_token,
 )
 from models.schemas import ChatRequest, Message
-from services.ai import PROVIDER_SPECS, ProviderFactory
+from services.ai import ProviderFactory, providers_for
 from services.local_fallback import build_local_fallback
 from services.provider_health import record_provider_result
 from services.telemetry import hash_visitor, log_event, log_message, schedule, touch_session
@@ -320,7 +320,7 @@ async def chat_endpoint(request: Request, body: ChatRequest) -> StreamingRespons
                 schedule(log_message(session_id, "user", user_text))
 
     selection_started_at = time.perf_counter()
-    for provider in PROVIDER_SPECS:
+    for provider in providers_for(messages):
         provider_name = provider.name
         model_name = provider.model
         factory = provider.factory
