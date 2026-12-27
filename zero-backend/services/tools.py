@@ -184,12 +184,11 @@ def search_web(query: str) -> str:
         return f"Error searching the web: {type(e).__name__}"
 
 def get_contact_links() -> str:
-    """Returns the Chief's contact links (Email, LinkedIn, Twitter). Use this when visitors ask how to reach out."""
+    """Returns the Chief's contact links (Email, LinkedIn, GitHub). Use this when visitors ask how to reach out."""
     return (
         "You can reach the Chief at (write the email address out as plain text, not as a link):\n"
         f"- Email: {CONTACT_EMAIL}\n"
         "- LinkedIn: https://www.linkedin.com/in/rahulsharma2k4/\n"
-        "- Twitter: https://twitter.com/rahulsiiitm\n"
         "- GitHub: https://github.com/rahulsiiitm"
     )
 
@@ -364,7 +363,7 @@ OPENAI_TOOLS: List[Dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "get_contact_links",
-            "description": "Returns the Chief's contact links (Email, LinkedIn, Twitter). Use this when visitors ask how to reach out.",
+            "description": "Returns the Chief's contact links (Email, LinkedIn, GitHub). Use this when visitors ask how to reach out.",
             "parameters": {
                 "type": "object",
                 "properties": {},
