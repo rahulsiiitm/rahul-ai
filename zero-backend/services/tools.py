@@ -2,18 +2,33 @@ import asyncio
 import inspect
 import os
 import re
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional
 
 import httpx
 
+from services.knowledge import IST, find_projects, project_links, project_page, projects_data
 from services.telemetry import log_lead
 
 MAX_TOOL_ARGUMENT_CHARS = 1_000
+LEAD_REPEAT_SECONDS = 10 * 60
+RESUME_URL = "https://drive.google.com/file/d/1LTGCdLBjTUG-bQZyjuuKRGLFR4QqflKh/view"
+CONTACT_EMAIL = "rahulsharma.hps@gmail.com"
+LEAD_NOT_DELIVERED = "The message was NOT delivered. Tell the visitor that plainly and give them the Chief's contact links instead."
+
+_recent_leads: Dict[tuple[str, str], float] = {}
+
+
+def _github_headers() -> Dict[str, str]:
+    token = os.environ.get("GITHUB_TOKEN")
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
 
 def get_current_time() -> str:
-    """Returns the current date and time."""
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    """Returns the current date and time in India."""
+    return datetime.now(IST).strftime("%Y-%m-%d %H:%M:%S (IST)")
 
 def get_github_profile(username: str) -> str:
     """Fetches public information about a GitHub user, including public repos and followers.
@@ -24,11 +39,7 @@ def get_github_profile(username: str) -> str:
     if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})", username):
         return "Invalid GitHub username."
     try:
-        headers = {}
-        if os.environ.get("GITHUB_TOKEN"):
-            headers["Authorization"] = f"Bearer {os.environ.get('GITHUB_TOKEN')}"
-            
-        r = httpx.get(f"https://api.github.com/users/{username}", headers=headers, timeout=10.0)
+        r = httpx.get(f"https://api.github.com/users/{username}", headers=_github_headers(), timeout=10.0)
         if r.status_code == 200:
             data = r.json()
             return (f"User: {data.get('login')} | Name: {data.get('name')} | "
@@ -37,7 +48,7 @@ def get_github_profile(username: str) -> str:
                     f"Bio: {data.get('bio')}")
         return f"Could not fetch profile, status code: {r.status_code}"
     except Exception as e:
-        return f"Error fetching github profile: {str(e)}"
+        return f"Error fetching github profile: {type(e).__name__}"
 
 def get_latest_github_commits(username: str) -> str:
     """Fetches the latest public commits/events from a GitHub user to see what they are working on right now.
@@ -48,33 +59,41 @@ def get_latest_github_commits(username: str) -> str:
     if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})", username):
         return "Invalid GitHub username."
     try:
-        headers = {}
-        if os.environ.get("GITHUB_TOKEN"):
-            headers["Authorization"] = f"Bearer {os.environ.get('GITHUB_TOKEN')}"
-            
-        r = httpx.get(f"https://api.github.com/users/{username}/events/public", headers=headers, timeout=10.0)
-        if r.status_code == 200:
-            events = r.json()
-            push_events = [e for e in events if e.get("type") == "PushEvent"][:3]
-            if not push_events:
-                return f"No recent public code pushes found for {username}."
-            
-            result_lines = []
-            for event in push_events:
-                repo_name = event.get("repo", {}).get("name")
-                commits = event.get("payload", {}).get("commits", [])
-                if not commits:
-                    result_lines.append(f"- Pushed to {repo_name} (no commit message available)")
-                    continue
-                for commit in commits[:2]:  # Show max 2 commits per push
-                    result_lines.append(f"- Pushed to {repo_name}: {commit.get('message')}")
-            
-            if not result_lines:
-                return f"Recent push events found for {username}, but no commit details were available."
-            return "\n".join(result_lines)
-        return f"Could not fetch events, status code: {r.status_code}"
+        headers = _github_headers()
+        r = httpx.get(f"https://api.github.com/users/{username}/events/public", headers=headers, timeout=4.0)
+        if r.status_code != 200:
+            return f"Could not fetch events, status code: {r.status_code}"
+        pushes = [e for e in r.json() if e.get("type") == "PushEvent"]
+        latest: Dict[str, str] = {}
+        for event in pushes:
+            repo_name = str(event.get("repo", {}).get("name", ""))
+            # Only the user's own repositories: an employer's commits are not for ZERO to read out.
+            if repo_name.lower().startswith(f"{username.lower()}/"):
+                latest.setdefault(repo_name, str(event.get("created_at", ""))[:10])
+        if not latest:
+            return f"No recent public code pushes found for {username}."
+
+        # GitHub's event feed no longer carries commit messages, so read them from each repository.
+        def describe(item: tuple[str, str]) -> str:
+            repo, day = item
+            commits = httpx.get(
+                f"https://api.github.com/repos/{repo}/commits",
+                params={"author": username, "per_page": 6},
+                headers=headers,
+                timeout=3.0,
+            )
+            titles = [
+                str(c.get("commit", {}).get("message", "")).split("\n")[0][:120]
+                for c in (commits.json() if commits.status_code == 200 else [])
+            ]
+            titles = [t for t in titles if t and not t.startswith("Merge ")][:2]
+            return f"- {repo} (last push {day}): {'; '.join(titles) or 'no commit titles available'}"
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            return "\n".join(pool.map(describe, list(latest.items())[:3]))
     except Exception as e:
-        return f"Error fetching github events: {str(e)}"
+        return f"Error fetching github events: {type(e).__name__}"
+
 
 def notify_chief_of_lead(email: str, message: str) -> str:
     """Pings Rahul directly on Discord with the user's email and message. Use this anytime the user asks you to ping, contact, or notify Rahul.
@@ -92,7 +111,7 @@ def notify_chief_of_lead(email: str, message: str) -> str:
         return "A short message is required before notifying the Chief."
     
     if not webhook_url:
-        return "Webhook URL not configured in backend, but lead was logged successfully to the server console."
+        return LEAD_NOT_DELIVERED
         
     try:
         # Assuming standard Discord/Slack webhook format
@@ -102,9 +121,10 @@ def notify_chief_of_lead(email: str, message: str) -> str:
         r = httpx.post(webhook_url, json=payload, timeout=10.0)
         if r.status_code in [200, 204]:
             return "Lead successfully forwarded to the Chief."
-        return f"Failed to send lead, status code: {r.status_code}"
+        print(f"[LEAD] Webhook refused the message: {r.status_code}")
     except Exception as e:
-        return f"Error sending lead: {str(e)}"
+        print(f"[LEAD] Webhook failed: {type(e).__name__}")
+    return LEAD_NOT_DELIVERED
 
 
 def get_project_deep_dive(project_name: str) -> str:
@@ -112,34 +132,35 @@ def get_project_deep_dive(project_name: str) -> str:
     Use this when the visitor wants to know more about how a project was built, its architecture, or its code.
     
     Args:
-        project_name: The name or slug of the project (e.g. 'sutra', 'vidchain', 'mailstrom', 'vyoma').
+        project_name: The name or slug of the project (e.g. 'sutra', 'vidchain', 'vyoma', 'drone follower').
     """
-    try:
-        from services.knowledge import projects_data
-        for p in projects_data:
-            if p.get('slug', '').lower() == project_name.lower() or p.get('title', '').lower() == project_name.lower():
-                text = f"Project: {p.get('title')}\n"
-                if p.get('context'):
-                    text += f"Context/Problem: {p.get('context')}\n"
-                if p.get('solution'):
-                    text += f"Solution/Architecture: {p.get('solution')}\n"
-                if p.get('stats'):
-                    stats_str = ', '.join([str(s.get('label')) + ': ' + str(s.get('value')) for s in p.get('stats', [])])
-                    text += f"Stats: {stats_str}\n"
-                if p.get('codeSnippet'):
-                    text += f"Code Snippet (ensure you format this using triple backticks in your response):\n```\n{p.get('codeSnippet')}\n```\n"
-                links = p.get("links") or {}
-                for label in ("github", "demo", "pypi"):
-                    if links.get(label):
-                        text += f"{label.title()}: {links[label]}\n"
-                return text
-        return f"Could not find detailed information for project '{project_name}'. Suggest checking the /archive page."
-    except Exception as e:
-        return f"Error fetching project deep dive: {str(e)}"
+    matches = find_projects(project_name)
+    if not matches:
+        names = ", ".join(str(p.get("title")) for p in projects_data)
+        return f"No project matches '{project_name}'. The Chief's projects are: {names}."
+    if len(matches) > 1:
+        names = ", ".join(str(p.get("title")) for p in matches)
+        return f"'{project_name}' could mean: {names}. Call this again with one of those names."
+
+    p = matches[0]
+    lines = [f"Project: {p.get('title')} ({p.get('year')})", f"Page on this site: {project_page(p)}"]
+    if p.get("context"):
+        lines.append(f"Context/Problem: {p['context']}")
+    if p.get("solution"):
+        lines.append(f"Solution/Architecture: {p['solution']}")
+    if p.get("stack"):
+        lines.append(f"Stack: {', '.join(p['stack'])}")
+    if p.get("stats"):
+        lines.append("Stats: " + ", ".join(f"{x.get('label')}: {x.get('value')}" for x in p["stats"]))
+    lines.extend(f"{label}: {url}" for label, url in project_links(p).items())
+    if p.get("codeSnippet"):
+        lines.append(f"Code Snippet (ensure you format this using triple backticks in your response):\n```\n{p['codeSnippet']}\n```")
+    return "\n".join(lines)
+
 
 def get_resume_link() -> str:
     """Returns the link to the Chief's resume. Use this when a recruiter or visitor asks for his resume/CV."""
-    return "Here is the link to the Chief's resume: https://drive.google.com/file/d/1LTGCdLBjTUG-bQZyjuuKRGLFR4QqflKh/view"
+    return f"Here is the link to the Chief's resume: {RESUME_URL}"
 
 def search_web(query: str) -> str:
     """Searches the web for up-to-date information. Use this ONLY for specific technical queries that require recent knowledge.
@@ -160,13 +181,13 @@ def search_web(query: str) -> str:
             formatted.append(f"- {r.get('title')}: {r.get('body')} ({r.get('href')})")
         return "\n".join(formatted)
     except Exception as e:
-        return f"Error searching the web: {str(e)}"
+        return f"Error searching the web: {type(e).__name__}"
 
 def get_contact_links() -> str:
     """Returns the Chief's contact links (Email, LinkedIn, Twitter). Use this when visitors ask how to reach out."""
     return (
-        "You can reach the Chief at:\n"
-        "- Email: rahulsharma.hps@gmail.com\n"
+        "You can reach the Chief at (write the email address out as plain text, not as a link):\n"
+        f"- Email: {CONTACT_EMAIL}\n"
         "- LinkedIn: https://linkedin.com/in/rahulsiiitm\n"
         "- Twitter: https://twitter.com/rahulsiiitm\n"
         "- GitHub: https://github.com/rahulsiiitm"
@@ -199,6 +220,15 @@ async def execute_tool(
         if isinstance(value, str) and len(value) > MAX_TOOL_ARGUMENT_CHARS:
             return f"Tool argument exceeds the {MAX_TOOL_ARGUMENT_CHARS}-character limit."
 
+    # If one AI service drops out after sending a lead, the next one may try to send it again.
+    lead_key = (session_id or "", str(arguments.get("email", "")).strip().lower())
+    if name == "notify_chief_of_lead":
+        now = time.monotonic()
+        for key in [k for k, sent in _recent_leads.items() if now - sent > LEAD_REPEAT_SECONDS]:
+            del _recent_leads[key]
+        if lead_key in _recent_leads:
+            return "Lead already forwarded to the Chief a moment ago. Do not send it again."
+
     try:
         result = await asyncio.to_thread(function, **arguments)
         if inspect.isawaitable(result):
@@ -207,6 +237,8 @@ async def execute_tool(
         return f"Tool failed: {type(exc).__name__}"
 
     if name == "notify_chief_of_lead":
+        if result != LEAD_NOT_DELIVERED:
+            _recent_leads[lead_key] = time.monotonic()
         email = str(arguments.get("email", ""))[:254]
         message = str(arguments.get("message", ""))[:MAX_TOOL_ARGUMENT_CHARS]
         if re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email) and message.strip():
@@ -292,7 +324,7 @@ OPENAI_TOOLS: List[Dict[str, Any]] = [
                 "properties": {
                     "project_name": {
                         "type": "string",
-                        "description": "The name or slug of the project (e.g. 'sutra', 'vidchain', 'mailstrom', 'vyoma')."
+                        "description": "The name or slug of the project (e.g. 'sutra', 'vidchain', 'vyoma', 'drone follower')."
                     }
                 },
                 "required": ["project_name"]

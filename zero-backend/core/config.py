@@ -19,10 +19,14 @@ SESSION_TOKEN_TTL_SECONDS = 24 * 60 * 60
 PROVIDER_SELECTION_TIMEOUT_SECONDS = 20.0
 PROVIDER_STREAM_IDLE_TIMEOUT_SECONDS = 20.0
 
-# Only trust proxy-provided client IP headers when the deployment explicitly opts in.
-TRUST_PROXY_HEADERS = os.environ.get("TRUST_PROXY_HEADERS", "false").lower() == "true"
+# Only trust proxy-provided client IP headers behind a proxy. Render always sits behind one and sets
+# RENDER=true; without this every visitor there would share a single rate limit.
+TRUST_PROXY_HEADERS = (
+    os.environ.get("TRUST_PROXY_HEADERS") or os.environ.get("RENDER") or "false"
+).lower() == "true"
 
 ALLOWED_ORIGINS = [
     "https://rahul.aishtrex.com",
     "http://localhost:3000",
+    "http://localhost:3001",
 ]

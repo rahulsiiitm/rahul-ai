@@ -3,6 +3,8 @@ import os
 import pytest
 from openai import AsyncOpenAI
 
+from services.ai import OPENROUTER_MODEL
+
 
 @pytest.mark.integration
 @pytest.mark.asyncio
@@ -15,7 +17,7 @@ async def test_openrouter_live():
     )
     
     response = await client.chat.completions.create(
-        model="openrouter/auto",
+        model=OPENROUTER_MODEL,
         messages=[{"role": "user", "content": "Hi! Answer with a single word."}]
     )
     print("Success:", response.choices[0].message.content)

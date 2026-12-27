@@ -11,7 +11,32 @@ from services.knowledge import get_system_prompt
 from services.tools import OPENAI_TOOLS, execute_tool
 
 MAX_TOOL_ROUNDS = 4
+MAX_REPLY_TOKENS = 1200
+MAX_HISTORY_CHARS = 6_000
 GROQ_MODEL = "openai/gpt-oss-20b"
+GROQ_BACKUP_MODEL = "openai/gpt-oss-120b"
+GEMINI_MODEL = "gemini-flash-lite-latest"
+OPENROUTER_MODEL = "openrouter/free"
+
+
+def _message_text(message: Message) -> str:
+    text = message.content or "".join(
+        str(part.get("text", "")) for part in message.parts or [] if isinstance(part, dict)
+    )
+    return text[:4000] + "..." if len(text) > 4000 else text
+
+
+def _recent_history(messages: List[Message]) -> List[Dict[str, Any]]:
+    """Keep the newest messages that fit, so a long chat cannot outgrow a provider's token limit."""
+    kept: List[Dict[str, Any]] = []
+    used = 0
+    for message in reversed(messages):
+        text = _message_text(message)
+        used += len(text)
+        if kept and used > MAX_HISTORY_CHARS:
+            break
+        kept.append({"role": message.role, "content": text})
+    return kept[::-1]
 
 
 async def _openai_compatible_generator(
@@ -24,16 +49,10 @@ async def _openai_compatible_generator(
 ) -> AsyncGenerator[str, None]:
     client = AsyncOpenAI(base_url=base_url, api_key=os.environ.get(api_key_env, ""), max_retries=0)
     formatted_messages: List[Dict[str, Any]] = [{"role": "system", "content": get_system_prompt()}]
-    for msg in messages_data:
-        content = msg.content
-        if not content and msg.parts:
-            content = "".join([str(p.get("text", "")) for p in msg.parts if isinstance(p, dict)])
-        content = content or ""
-        if len(content) > 4000:
-            content = content[:4000] + "..."
-        formatted_messages.append({"role": msg.role, "content": content})
+    formatted_messages.extend(_recent_history(messages_data))
 
     yielded_any = False
+    used_tools = False
     for _ in range(MAX_TOOL_ROUNDS):
         response = cast(
             Any,
@@ -41,7 +60,7 @@ async def _openai_compatible_generator(
                 model=model,
                 messages=formatted_messages,
                 stream=True,
-                max_tokens=2048,
+                max_tokens=MAX_REPLY_TOKENS,
                 tools=OPENAI_TOOLS,
             ),
         )
@@ -53,44 +72,45 @@ async def _openai_compatible_generator(
             delta = chunk.choices[0].delta
             if delta.tool_calls:
                 for tc in delta.tool_calls:
-                    if tc.index not in tool_calls_accumulator:
-                        tool_calls_accumulator[tc.index] = {
-                            "id": tc.id or f"tool-call-{tc.index}",
+                    slot = tc.index if tc.index is not None else 0
+                    # Gemini can send several calls under the same index, each with its own id.
+                    if tc.id and slot in tool_calls_accumulator and tool_calls_accumulator[slot]["id"] != tc.id:
+                        slot = next(
+                            (i for i, call in tool_calls_accumulator.items() if call["id"] == tc.id),
+                            max(tool_calls_accumulator) + 1,
+                        )
+                    if slot not in tool_calls_accumulator:
+                        tool_calls_accumulator[slot] = {
+                            "id": tc.id or f"tool-call-{slot}",
                             "type": "function",
                             "function": {
                                 "name": tc.function.name if tc.function and tc.function.name else "",
                                 "arguments": "",
                             },
                         }
+                    # Gemini rejects the follow-up request unless its signature is sent back unchanged.
+                    extra_content = (tc.model_extra or {}).get("extra_content")
+                    if extra_content:
+                        tool_calls_accumulator[slot]["extra_content"] = extra_content
                     if tc.function and tc.function.arguments:
-                        tool_calls_accumulator[tc.index]["function"]["arguments"] += tc.function.arguments
+                        tool_calls_accumulator[slot]["function"]["arguments"] += tc.function.arguments
             elif delta.content:
                 yielded_any = True
                 await asyncio.sleep(0)
                 yield delta.content
 
         if not tool_calls_accumulator:
-            if not yielded_any:
+            # With nothing said and nothing done yet, end silently so the next provider gets a turn.
+            if not yielded_any and used_tools:
                 yield "I'm having a little trouble processing that. Can you rephrase?"
             break
 
-        assistant_message: Dict[str, Any] = {
+        used_tools = True
+        formatted_messages.append({
             "role": "assistant",
             "content": None,
-            "tool_calls": [],
-        }
-
-        for idx in sorted(tool_calls_accumulator.keys()):
-            tc = tool_calls_accumulator[idx]
-            assistant_message["tool_calls"].append({
-                "id": tc["id"],
-                "type": "function",
-                "function": {
-                    "name": tc["function"]["name"],
-                    "arguments": tc["function"]["arguments"],
-                },
-            })
-        formatted_messages.append(assistant_message)
+            "tool_calls": [tool_calls_accumulator[idx] for idx in sorted(tool_calls_accumulator)],
+        })
 
         for idx in sorted(tool_calls_accumulator.keys()):
             tc = tool_calls_accumulator[idx]
@@ -112,35 +132,31 @@ async def _openai_compatible_generator(
         yield "I stopped a repeated tool loop before it could waste more time. Try a narrower request."
 
 
-async def openrouter_generator(
-    messages_data: List[Message],
-    session_id: Optional[str] = None,
-) -> AsyncGenerator[str, None]:
-    async for chunk in _openai_compatible_generator(
-        messages_data,
-        base_url="https://openrouter.ai/api/v1",
-        api_key_env="OPENROUTER_API_KEY",
-        model="openrouter/auto",
-        session_id=session_id,
-    ):
-        yield chunk
-
-
-async def groq_generator(
-    messages_data: List[Message],
-    session_id: Optional[str] = None,
-) -> AsyncGenerator[str, None]:
-    async for chunk in _openai_compatible_generator(
-        messages_data,
-        base_url="https://api.groq.com/openai/v1",
-        api_key_env="GROQ_API_KEY",
-        model=GROQ_MODEL,
-        session_id=session_id,
-    ):
-        yield chunk
-
-
 ProviderFactory = Callable[[List[Message], Optional[str]], AsyncGenerator[str, None]]
+
+
+def _provider(base_url: str, api_key_env: str, model: str) -> ProviderFactory:
+    def factory(messages: List[Message], session_id: Optional[str] = None) -> AsyncGenerator[str, None]:
+        return _openai_compatible_generator(
+            messages,
+            base_url=base_url,
+            api_key_env=api_key_env,
+            model=model,
+            session_id=session_id,
+        )
+
+    return factory
+
+
+GROQ_URL = "https://api.groq.com/openai/v1"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+OPENROUTER_URL = "https://openrouter.ai/api/v1"
+
+groq_generator = _provider(GROQ_URL, "GROQ_API_KEY", GROQ_MODEL)
+groq_backup_generator = _provider(GROQ_URL, "GROQ_API_KEY", GROQ_BACKUP_MODEL)
+gemini_generator = _provider(GEMINI_URL, "GOOGLE_GENERATIVE_AI_API_KEY", GEMINI_MODEL)
+openrouter_generator = _provider(OPENROUTER_URL, "OPENROUTER_API_KEY", OPENROUTER_MODEL)
+
 
 
 @dataclass(frozen=True)
@@ -152,7 +168,11 @@ class ProviderSpec:
     first_token_timeout: float
 
 
+# Tried in order. Groq limits each model separately, so its second model still answers when the
+# first one is out of tokens. Providers without a key are skipped.
 PROVIDER_SPECS = (
     ProviderSpec("Groq", GROQ_MODEL, "GROQ_API_KEY", groq_generator, 12.0),
-    ProviderSpec("OpenRouter", "openrouter/auto", "OPENROUTER_API_KEY", openrouter_generator, 12.0),
+    ProviderSpec("Groq backup", GROQ_BACKUP_MODEL, "GROQ_API_KEY", groq_backup_generator, 12.0),
+    ProviderSpec("Gemini", GEMINI_MODEL, "GOOGLE_GENERATIVE_AI_API_KEY", gemini_generator, 18.0),
+    ProviderSpec("OpenRouter", OPENROUTER_MODEL, "OPENROUTER_API_KEY", openrouter_generator, 12.0),
 )
