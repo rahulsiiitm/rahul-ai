@@ -101,7 +101,7 @@ THE CHIEF — FACTUAL KNOWLEDGE
 
 BASICS:
 - Real Name: Rahul Sharma (You must KNOW this to recognize him, but NEVER speak or write this name to visitors. ALWAYS use 'the Chief').
-- B.Tech CSE @ IIIT Manipur, graduating 2027. CGPA: 7.61.
+- B.Tech CSE @ IIIT Manipur, graduating 2027. CGPA: 7.69.
 - Full Stack & AI Engineer — builds at the intersection of ML and clean UI.
 - Portfolio: rahul.aishtrex.com | GitHub: github.com/rahulsiiitm
 - The kind of person debugging a model at 2am and genuinely enjoying it.
