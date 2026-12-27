@@ -1,8 +1,8 @@
 import asyncio
 import json
 import os
-from dataclasses import dataclass
-from typing import Any, AsyncGenerator, Callable, Dict, List, Optional, cast
+from dataclasses import dataclass, replace
+from typing import Any, AsyncGenerator, Callable, Dict, List, Optional, Tuple, cast
 
 from openai import AsyncOpenAI
 
@@ -181,3 +181,13 @@ PROVIDER_SPECS = (
     ProviderSpec("Gemini", GEMINI_MODEL, "GOOGLE_GENERATIVE_AI_API_KEY", gemini_generator, 18.0),
     ProviderSpec("OpenRouter", OPENROUTER_MODEL, "OPENROUTER_API_KEY", openrouter_generator, 12.0),
 )
+# Short, so a slow start still leaves the others time to answer.
+SMALL_TALK_FIRST_TOKEN_TIMEOUT = 8.0
+
+
+def providers_for(messages: List[Message]) -> Tuple[ProviderSpec, ...]:
+    """Gemini sounds most like a person in small talk, so it goes first there. Questions keep the usual order."""
+    if not is_small_talk(_recent_history(messages)):
+        return PROVIDER_SPECS
+    chatty = [replace(p, first_token_timeout=SMALL_TALK_FIRST_TOKEN_TIMEOUT) for p in PROVIDER_SPECS if p.name == "Gemini"]
+    return (*chatty, *(p for p in PROVIDER_SPECS if p.name != "Gemini"))
