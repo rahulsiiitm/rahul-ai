@@ -43,6 +43,18 @@ def _name_words() -> set:
 PROJECT_WORDS = _name_words()
 
 
+def _meant(word: str) -> str:
+    """The insult behind a misspelt one, or the word itself."""
+    if len(word) < 5 or word.lower() in INSULTS:
+        return word
+    return next(iter(get_close_matches(word.lower(), TYPO_PRONE, 1, 0.8)), word)
+
+
+def without_typos(text: str) -> str:
+    """Corrects misspelt insults, so the models have no typo to make fun of."""
+    return re.sub(r"[A-Za-z]+", lambda match: _meant(match[0]), text)
+
+
 def _is_small_talk(text: str, carrying_on: bool) -> bool:
     plain = re.sub(r"['\u2019]", "", text.lower())
     words = re.findall(r"[a-z0-9]+", plain)
@@ -51,7 +63,7 @@ def _is_small_talk(text: str, carrying_on: bool) -> bool:
     seen = set(words)
     if seen & (FACTS | PROJECT_WORDS):
         return False
-    if seen & INSULTS or any(get_close_matches(w, TYPO_PRONE, 1, 0.8) for w in words if len(w) >= 5):
+    if {_meant(word) for word in seen} & INSULTS:
         return True
     if seen & ABOUT_HIM or (seen & PERSONAL_TOPICS and seen & QUESTION):
         return False
