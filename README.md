@@ -25,7 +25,7 @@ This repository holds the code for my personal AI tools. I built this to keep my
 
 ### `1. zero-backend/`
 This is a FastAPI backend that runs the **Zero** chatbot on my portfolio website. 
-- It uses Groq first, OpenRouter second, and a deterministic portfolio-data fallback if both hosted providers are unavailable.
+- It uses Groq first (two models with separate limits), then Gemini, then OpenRouter's free models, and a deterministic portfolio-data fallback if every hosted provider is unavailable.
 - Streams responses in real-time.
 - Uses authenticated chat sessions, distributed rate limiting, bounded provider timing, and optional Supabase telemetry.
 
@@ -63,11 +63,17 @@ The API will be live at `http://localhost:8000/api/chat`.
 To run the backend, create a `.env` file in the `zero-backend/` folder with your API keys:
 ```env
 GROQ_API_KEY=your_groq_key
+GOOGLE_GENERATIVE_AI_API_KEY=your_gemini_key
 OPENROUTER_API_KEY=your_openrouter_key
+LEAD_WEBHOOK_URL=your_discord_webhook
 CHAT_SESSION_SECRET=a_random_secret_with_at_least_32_characters
 UPSTASH_REDIS_REST_URL=your_upstash_url
 UPSTASH_REDIS_REST_TOKEN=your_upstash_token
 ```
+
+A provider without a key is skipped. Without `LEAD_WEBHOOK_URL`, ZERO tells visitors their message was not delivered.
+
+Behind a proxy the server needs `TRUST_PROXY_HEADERS=true` so each visitor gets their own rate limit. On Render this is on by default.
 
 ---
 

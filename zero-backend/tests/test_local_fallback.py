@@ -1,3 +1,5 @@
+import pytest
+
 from models.schemas import Message
 from services.local_fallback import build_local_fallback
 
@@ -32,3 +34,25 @@ def test_substrings_do_not_trigger_greetings():
 
 def test_informal_identity_question_is_supported():
     assert "I'm Zero" in response_for("what are u btw?")
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("Work experience", "Magic Hour"),
+        ("Where is he working right now?", "Magic Hour"),
+        ("Skills & technologies", "Figma"),
+        ("What is his CGPA?", "CGPA: "),
+        ("How can I contact him?", "@gmail.com"),
+        ("Can I see his resume?", "drive.google.com"),
+        ("How does SUTRA work?", "/projects/sutra"),
+        ("What is Drone Follower?", "/projects/drone-follower"),
+        ("His projects", "[archive](/archive)"),
+    ],
+)
+def test_offline_answers_fit_the_question(question, expected):
+    assert expected in response_for(question)
+
+
+def test_offline_experience_marks_past_jobs():
+    assert "IIT Roorkee (JUN - JUL 2026, finished)" in response_for("Work experience")

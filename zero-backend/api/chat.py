@@ -1,4 +1,5 @@
 import asyncio
+import ipaddress
 import os
 import time
 from typing import AsyncGenerator, Optional
@@ -37,8 +38,14 @@ def _client_ip(request: Request) -> str:
     fallback = request.client.host if request.client is not None else "127.0.0.1"
     if not TRUST_PROXY_HEADERS:
         return fallback
-    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    return forwarded or fallback
+    # Cloudflare, in front of Render, overwrites the first header, so visitors cannot fake it.
+    for header in ("cf-connecting-ip", "x-forwarded-for"):
+        candidate = request.headers.get(header, "").split(",")[0].strip()
+        try:
+            return str(ipaddress.ip_address(candidate))
+        except ValueError:
+            continue
+    return fallback
 
 
 def _message_text(message: Message) -> str:

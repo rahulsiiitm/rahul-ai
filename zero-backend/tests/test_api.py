@@ -1,9 +1,12 @@
 import os
+from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 os.environ.setdefault("CHAT_SESSION_SECRET", "test-session-secret-value-32-characters")
 
+from api import chat
 from main import app
 
 client = TestClient(app)
@@ -82,3 +85,18 @@ def test_provider_health_is_separate_from_readiness():
     assert response.status_code == 200
     assert response.json()["local_fallback"] is True
     assert response.json()["status"] in {"available", "unknown", "degraded"}
+
+
+@pytest.mark.parametrize(
+    ("headers", "expected"),
+    [
+        ({"cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "10.0.0.1"}, "203.0.113.7"),
+        ({"x-forwarded-for": "203.0.113.8, 10.0.0.1"}, "203.0.113.8"),
+        ({"x-forwarded-for": "not-an-address"}, "192.0.2.1"),
+        ({}, "192.0.2.1"),
+    ],
+)
+def test_each_visitor_gets_their_own_rate_limit(monkeypatch, headers, expected):
+    monkeypatch.setattr(chat, "TRUST_PROXY_HEADERS", True)
+    request = SimpleNamespace(headers=headers, client=SimpleNamespace(host="192.0.2.1"))
+    assert chat._client_ip(request) == expected
