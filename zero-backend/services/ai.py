@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 from dataclasses import dataclass, replace
 from typing import Any, AsyncGenerator, Callable, Dict, List, Optional, Tuple, cast
 
@@ -8,7 +9,7 @@ from openai import AsyncOpenAI
 
 from models.schemas import Message
 from services.knowledge import get_small_talk_prompt, get_system_prompt
-from services.small_talk import is_small_talk
+from services.small_talk import is_small_talk, without_typos
 from services.tools import OPENAI_TOOLS, execute_tool
 
 MAX_TOOL_ROUNDS = 4
@@ -40,6 +41,15 @@ def _recent_history(messages: List[Message]) -> List[Dict[str, Any]]:
     return kept[::-1]
 
 
+class CutOffReplyError(Exception):
+    """A model stopped partway through a reply."""
+
+
+def _is_cut_off(reply: str, finish_reason: Optional[str]) -> bool:
+    # Whole replies end with punctuation or an emoji. Ending on a word or a comma means more was coming.
+    return finish_reason != "stop" or bool(re.search(r"[\w,;:(\-\u2013\u2014]$", reply.strip()))
+
+
 async def _openai_compatible_generator(
     messages_data: List[Message],
     *,
@@ -51,6 +61,8 @@ async def _openai_compatible_generator(
     client = AsyncOpenAI(base_url=base_url, api_key=os.environ.get(api_key_env, ""), max_retries=0)
     history = _recent_history(messages_data)
     just_chatting = is_small_talk(history)
+    if just_chatting:
+        history = [{**turn, "content": without_typos(turn["content"])} if turn["role"] == "user" else turn for turn in history]
     system_prompt = get_small_talk_prompt() if just_chatting else get_system_prompt()
     formatted_messages: List[Dict[str, Any]] = [{"role": "system", "content": system_prompt}, *history]
     # Small talk needs no lookups, and leaving the tools out keeps the request small.
@@ -70,10 +82,13 @@ async def _openai_compatible_generator(
             ),
         )
         tool_calls_accumulator: Dict[int, Dict[str, Any]] = {}
+        held_reply = ""
+        finish_reason: Optional[str] = None
 
         async for chunk in response:
             if not chunk.choices:
                 continue
+            finish_reason = chunk.choices[0].finish_reason or finish_reason
             delta = chunk.choices[0].delta
             if delta.tool_calls:
                 for tc in delta.tool_calls:
@@ -99,10 +114,21 @@ async def _openai_compatible_generator(
                         tool_calls_accumulator[slot]["extra_content"] = extra_content
                     if tc.function and tc.function.arguments:
                         tool_calls_accumulator[slot]["function"]["arguments"] += tc.function.arguments
+            elif delta.content and just_chatting:
+                held_reply += delta.content
             elif delta.content:
                 yielded_any = True
                 await asyncio.sleep(0)
                 yield delta.content
+
+        # Small talk is a line or two, so it is sent only once it is whole. If it stopped early,
+        # nothing has been shown yet and the next provider can still answer.
+        if held_reply.strip():
+            if _is_cut_off(held_reply, finish_reason):
+                print(f"[{model}] Small talk reply was cut off (finish_reason={finish_reason})")
+                raise CutOffReplyError
+            yielded_any = True
+            yield held_reply
 
         if not tool_calls_accumulator:
             # With nothing said and nothing done yet, end silently so the next provider gets a turn.

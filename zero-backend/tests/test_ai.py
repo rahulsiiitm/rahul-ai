@@ -6,15 +6,15 @@ from models.schemas import Message
 from services import ai
 
 
-def _chunk(content=None, tool_calls=None):
-    return NS(choices=[NS(delta=NS(content=content, tool_calls=tool_calls))])
+def _chunk(content=None, tool_calls=None, finish=None):
+    return NS(choices=[NS(delta=NS(content=content, tool_calls=tool_calls), finish_reason=finish)])
 
 
 def _call(index, call_id, name, arguments="{}", extra=None):
     return NS(index=index, id=call_id, function=NS(name=name, arguments=arguments), model_extra={"extra_content": extra} if extra else {})
 
 
-async def _run(monkeypatch, rounds, tool_log=None):
+async def _run(monkeypatch, rounds, tool_log=None, text="What has he built?"):
     sent = []
 
     class FakeClient:
@@ -38,7 +38,7 @@ async def _run(monkeypatch, rounds, tool_log=None):
 
     monkeypatch.setattr(ai, "AsyncOpenAI", FakeClient)
     monkeypatch.setattr(ai, "execute_tool", fake_tool)
-    stream = ai.groq_generator([Message(role="user", content="Hi")], None)
+    stream = ai.groq_generator([Message(role="user", content=text)], None)
     return [chunk async for chunk in stream], sent
 
 
@@ -78,3 +78,23 @@ def test_latest_message_is_always_kept():
 
 def test_no_paid_openrouter_model():
     assert ai.OPENROUTER_MODEL == "openrouter/free" or ai.OPENROUTER_MODEL.endswith(":free")
+
+
+@pytest.mark.asyncio
+async def test_small_talk_is_sent_once_it_is_whole(monkeypatch):
+    chunks, sent = await _run(monkeypatch, [[_chunk("Hard"), _chunk(" no."), _chunk(finish="stop")]], text="is he an isiot")
+    assert chunks == ["Hard no."]
+    assert sent[0][-1]["content"] == "is he an idiot"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("pieces", "finish"), [(["Bold"], "stop"), (["Bold", " move."], None), (["Bold", " move."], "length")])
+async def test_small_talk_that_stops_early_goes_to_the_next_provider(monkeypatch, pieces, finish):
+    with pytest.raises(ai.CutOffReplyError):
+        await _run(monkeypatch, [[*map(_chunk, pieces), _chunk(finish=finish)]], text="is he an idiot")
+
+
+@pytest.mark.asyncio
+async def test_answers_to_questions_still_stream_piece_by_piece(monkeypatch):
+    chunks, _ = await _run(monkeypatch, [[_chunk("He built"), _chunk(" SUTRA"), _chunk(finish="stop")]])
+    assert chunks == ["He built", " SUTRA"]
