@@ -14,7 +14,7 @@ from services.telemetry import log_lead
 
 MAX_TOOL_ARGUMENT_CHARS = 1_000
 LEAD_REPEAT_SECONDS = 10 * 60
-RESUME_URL = "https://drive.google.com/file/d/1LTGCdLBjTUG-bQZyjuuKRGLFR4QqflKh/view"
+RESUME_URL = "https://drive.google.com/file/d/1EVLoZt8DwPJMZY5fADXn7Cj239774sc9/view"
 CONTACT_EMAIL = "rahulsharma.hps@gmail.com"
 LEAD_NOT_DELIVERED = "The message was NOT delivered. Tell the visitor that plainly and give them the Chief's contact links instead."
 
@@ -184,12 +184,11 @@ def search_web(query: str) -> str:
         return f"Error searching the web: {type(e).__name__}"
 
 def get_contact_links() -> str:
-    """Returns the Chief's contact links (Email, LinkedIn, Twitter). Use this when visitors ask how to reach out."""
+    """Returns the Chief's contact links (Email, LinkedIn, GitHub). Use this when visitors ask how to reach out."""
     return (
         "You can reach the Chief at (write the email address out as plain text, not as a link):\n"
         f"- Email: {CONTACT_EMAIL}\n"
-        "- LinkedIn: https://linkedin.com/in/rahulsiiitm\n"
-        "- Twitter: https://twitter.com/rahulsiiitm\n"
+        "- LinkedIn: https://www.linkedin.com/in/rahulsharma2k4/\n"
         "- GitHub: https://github.com/rahulsiiitm"
     )
 
@@ -364,7 +363,7 @@ OPENAI_TOOLS: List[Dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "get_contact_links",
-            "description": "Returns the Chief's contact links (Email, LinkedIn, Twitter). Use this when visitors ask how to reach out.",
+            "description": "Returns the Chief's contact links (Email, LinkedIn, GitHub). Use this when visitors ask how to reach out.",
             "parameters": {
                 "type": "object",
                 "properties": {},

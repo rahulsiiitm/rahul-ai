@@ -7,7 +7,8 @@ from typing import Any, AsyncGenerator, Callable, Dict, List, Optional, cast
 from openai import AsyncOpenAI
 
 from models.schemas import Message
-from services.knowledge import get_system_prompt
+from services.knowledge import get_small_talk_prompt, get_system_prompt
+from services.small_talk import is_small_talk
 from services.tools import OPENAI_TOOLS, execute_tool
 
 MAX_TOOL_ROUNDS = 4
@@ -48,8 +49,12 @@ async def _openai_compatible_generator(
     session_id: Optional[str],
 ) -> AsyncGenerator[str, None]:
     client = AsyncOpenAI(base_url=base_url, api_key=os.environ.get(api_key_env, ""), max_retries=0)
-    formatted_messages: List[Dict[str, Any]] = [{"role": "system", "content": get_system_prompt()}]
-    formatted_messages.extend(_recent_history(messages_data))
+    history = _recent_history(messages_data)
+    just_chatting = is_small_talk(history)
+    system_prompt = get_small_talk_prompt() if just_chatting else get_system_prompt()
+    formatted_messages: List[Dict[str, Any]] = [{"role": "system", "content": system_prompt}, *history]
+    # Small talk needs no lookups, and leaving the tools out keeps the request small.
+    tool_options: Dict[str, Any] = {} if just_chatting else {"tools": OPENAI_TOOLS}
 
     yielded_any = False
     used_tools = False
@@ -61,7 +66,7 @@ async def _openai_compatible_generator(
                 messages=formatted_messages,
                 stream=True,
                 max_tokens=MAX_REPLY_TOKENS,
-                tools=OPENAI_TOOLS,
+                **tool_options,
             ),
         )
         tool_calls_accumulator: Dict[int, Dict[str, Any]] = {}
