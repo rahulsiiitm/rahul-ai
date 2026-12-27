@@ -188,7 +188,7 @@ def get_contact_links() -> str:
     return (
         "You can reach the Chief at (write the email address out as plain text, not as a link):\n"
         f"- Email: {CONTACT_EMAIL}\n"
-        "- LinkedIn: https://linkedin.com/in/rahulsiiitm\n"
+        "- LinkedIn: https://www.linkedin.com/in/rahulsharma2k4/\n"
         "- Twitter: https://twitter.com/rahulsiiitm\n"
         "- GitHub: https://github.com/rahulsiiitm"
     )

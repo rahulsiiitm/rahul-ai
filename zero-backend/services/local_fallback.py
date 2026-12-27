@@ -58,7 +58,7 @@ def build_local_fallback(messages: list[Message]) -> str:
     if tokens & {"contact", "email", "mail", "reach", "hire", "hiring", "linkedin", "message", "ping"}:
         return (
             f"You can reach the Chief at {CONTACT_EMAIL}, or on "
-            "[LinkedIn](https://linkedin.com/in/rahulsiiitm) and [GitHub](https://github.com/rahulsiiitm)."
+            "[LinkedIn](https://www.linkedin.com/in/rahulsharma2k4/) and [GitHub](https://github.com/rahulsiiitm)."
         )
 
     if tokens & {"cgpa", "gpa", "grade", "grades", "college", "degree", "education", "study", "studies", "studying", "university"}:
