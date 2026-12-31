@@ -244,7 +244,7 @@ async def execute_tool(
             await log_lead(session_id, email, message)
     return str(result)
 
-# The schemas for OpenAI / xAI
+# The schemas for OpenAI / xAI. tools_for() below picks the ones a site can use.
 OPENAI_TOOLS: List[Dict[str, Any]] = [
     {
         "type": "function",
@@ -373,3 +373,13 @@ OPENAI_TOOLS: List[Dict[str, Any]] = [
     }
 ]
 
+
+# In the garage everything Zero may say is already in the prompt. Searching the web made it add
+# things to his achievements that the site does not say.
+GARAGE_TOOLS = {"notify_chief_of_lead", "get_latest_github_commits"}
+
+
+def tools_for(site: str) -> List[Dict[str, Any]]:
+    if site != "garage":
+        return OPENAI_TOOLS
+    return [tool for tool in OPENAI_TOOLS if tool["function"]["name"] in GARAGE_TOOLS]

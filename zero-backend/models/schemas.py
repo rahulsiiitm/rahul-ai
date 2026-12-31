@@ -36,6 +36,8 @@ class Message(BaseModel):
 class ChatRequest(BaseModel):
     messages: List[Message] = Field(min_length=1, max_length=MAX_MESSAGES_PER_REQUEST)
     session_id: str
+    # Which site the visitor is on: each has its own facts and pages.
+    site: Literal["portfolio", "garage"] = "portfolio"
 
     @field_validator("session_id")
     @classmethod
