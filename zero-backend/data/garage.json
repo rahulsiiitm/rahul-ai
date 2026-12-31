@@ -1,0 +1,444 @@
+{
+  "openTo": "Currently interested in opportunities across Applied AI, AI Systems, Backend Engineering, Computer Vision, Multimodal AI and Robotics.",
+  "contact": {
+    "email": "rahulsharma.hps@gmail.com",
+    "linkedin": "https://www.linkedin.com/in/rahulsharma2k4",
+    "github": "https://github.com/rahulsiiitm"
+  },
+  "projects": [
+    {
+      "name": "Sutra",
+      "category": "Grounded Intelligence / RAG",
+      "status": "Deployed",
+      "role": "Lead AI Engineer",
+      "context": "IIT Roorkee / Academic Affairs",
+      "description": "An AI assistant built to make complex academic regulations easier to navigate. Sutra retrieves information from source documents and verifies its answers before presenting them.",
+      "details": "Built for IIT Roorkee’s Academic Affairs department with Qdrant hybrid dense and sparse retrieval, server-side reciprocal rank fusion, and TEI embeddings and reranking. A rewrite, extract, generate and verify pipeline grounds answers in regulatory documents. Deployed with Docker Compose on the Param Ganga HPC cluster. Repository access is private.",
+      "figures": [
+        [
+          "30",
+          "testers at once"
+        ],
+        [
+          "2→1",
+          "assistants merged"
+        ],
+        [
+          "4",
+          "stages, ending in a check"
+        ]
+      ],
+      "stack": [
+        "FastAPI",
+        "Qdrant",
+        "TEI",
+        "Docker",
+        "Docling"
+      ],
+      "links": []
+    },
+    {
+      "name": "VidChain",
+      "category": "Multimodal Intelligence / Video AI",
+      "status": "Published",
+      "role": "Lead AI Architect",
+      "description": "Videos hold more information than their transcripts. VidChain brings together visual understanding, speech, on-screen text and temporal context so you can ask questions about a video and find the moments that matter.",
+      "details": "A local-first, edge-oriented framework for forensic video intelligence. Its IRIS engine combines multimodal signals and GraphRAG to support natural-language queries, cross-video entity tracking and event reasoning. Choosing keyframes adaptively and running models only where needed cut a 47-minute video from over 61 minutes of processing to 9. Published as a Python package.",
+      "figures": [
+        [
+          "11,000+",
+          "downloads"
+        ],
+        [
+          "−85%",
+          "processing time"
+        ],
+        [
+          "9 min",
+          "not 61, for a 47-minute video"
+        ]
+      ],
+      "stack": [
+        "Python",
+        "PyTorch",
+        "FastAPI",
+        "GraphRAG",
+        "OpenCV"
+      ],
+      "links": [
+        {
+          "label": "Code",
+          "href": "https://github.com/rahulsiiitm/videochain-python"
+        },
+        {
+          "label": "PyPI",
+          "href": "https://pypi.org/project/VidChain/"
+        },
+        {
+          "label": "Download count",
+          "href": "https://pepy.tech/projects/vidchain"
+        }
+      ]
+    },
+    {
+      "name": "Vyoma",
+      "category": "Autonomous Systems / Reinforcement Learning",
+      "status": "In simulation",
+      "role": "Robotics & Edge AI Engineer",
+      "description": "An autonomous drone simulation exploring how an agent can perceive its environment, navigate obstacles and learn to fly. Built around reinforcement learning, robotics middleware and flight simulation.",
+      "details": "Nav2 plans the route, and a controller is learning, by trial and error, to follow it around obstacles (reinforcement learning). A separate safety layer checks every command before it reaches the PX4 autopilot, and stops the drone when something is closer than 0.75 m. Everything runs in simulation so far, and it is not reliable yet: in the test round on its project page, 2 of 5 short flights reached the goal and landed, and the safety layer ended the other three. Real hardware comes after that.",
+      "figures": [
+        [
+          "64",
+          "directions checked for obstacles"
+        ],
+        [
+          "0.75 m",
+          "safety distance"
+        ],
+        [
+          "95",
+          "software tests passed"
+        ]
+      ],
+      "stack": [
+        "ROS 2",
+        "PX4",
+        "Gazebo",
+        "Nav2",
+        "PPO",
+        "SAC"
+      ],
+      "links": [
+        {
+          "label": "Code",
+          "href": "https://github.com/rahulsiiitm/vyoma"
+        },
+        {
+          "label": "Test results",
+          "href": "https://github.com/rahulsiiitm/vyoma/blob/main/IMPLEMENTATION_CHECKLIST.md"
+        }
+      ]
+    },
+    {
+      "name": "Scout Engine",
+      "category": "Agents / Automation / Career Intelligence",
+      "status": "Active",
+      "role": "Automation & Data Engineer",
+      "description": "A job discovery system that continuously scans company career pages, filters relevant opportunities and brings structure to the otherwise chaotic process of finding a job.",
+      "details": "Scout runs a daily pipeline: discover, normalize, enrich, verify, gate, deduplicate, prioritize and track. It prefers structured applicant-tracking APIs, falls back to career-page crawling and uses a browser only as a last resort. Each opportunity keeps field-level provenance, and a posting is only treated as closed after two successful scans miss it.",
+      "figures": [
+        [
+          "~150",
+          "job boards read"
+        ],
+        [
+          "Daily",
+          "fresh scan"
+        ],
+        [
+          "0",
+          "servers to run"
+        ]
+      ],
+      "stack": [
+        "Python",
+        "Playwright",
+        "GitHub Actions",
+        "ATS APIs"
+      ],
+      "links": [
+        {
+          "label": "Code",
+          "href": "https://github.com/rahulsiiitm/scout-engine"
+        },
+        {
+          "label": "Current job list",
+          "href": "https://github.com/rahulsiiitm/scout-engine/blob/main/jobs/README.md"
+        },
+        {
+          "label": "Daily runs",
+          "href": "https://github.com/rahulsiiitm/scout-engine/actions"
+        }
+      ]
+    },
+    {
+      "name": "PTCG",
+      "category": "Game AI / Reinforcement Learning / Search",
+      "status": "Experimental",
+      "description": "An agent built for Kaggle’s Pokémon Trading Card Game challenge. It combines planned rules with learning from gameplay, studies its own match history and uses that experience to improve its decisions.",
+      "details": "The first rule-based agent scored 170 on the live competition ladder, and reinforcement learning alone stopped at 342. Moving to domain-aware planning, with fixes drawn from replays of lost matches, took the best version to a peak of 1058. It is backed by a custom simulation environment, search experiments and automated policy tuning.",
+      "figures": [
+        [
+          "1058",
+          "best ladder score"
+        ],
+        [
+          "170",
+          "where it started"
+        ],
+        [
+          "342",
+          "best with RL alone"
+        ]
+      ],
+      "stack": [
+        "Python",
+        "PyTorch",
+        "Gymnasium",
+        "NumPy"
+      ],
+      "links": [
+        {
+          "label": "Code",
+          "href": "https://github.com/rahulsiiitm/ptcg-rl-agent"
+        },
+        {
+          "label": "Notes on lost matches",
+          "href": "https://github.com/rahulsiiitm/ptcg-rl-agent/tree/main/eval"
+        },
+        {
+          "label": "Kaggle profile",
+          "href": "https://www.kaggle.com/rahulsharma2k4"
+        }
+      ]
+    },
+    {
+      "name": "AgriHive",
+      "category": "Applied AI / Agriculture",
+      "status": "MoU / Manipur IT Hub",
+      "role": "Lead AI & Flutter Developer",
+      "description": "An AI-powered farming assistant designed to help identify crop diseases and make useful agricultural guidance more accessible, including for users who communicate in different languages or have limited connectivity.",
+      "details": "A TensorFlow CNN detects plant disease with 92% classification accuracy. Gemini and OpenWeather APIs provide multilingual, real-time crop recommendations, on an offline-first Firebase backend that supports 100+ users. Led to a signed partnership MoU with Manipur IT Hub.",
+      "figures": [
+        [
+          "92%",
+          "disease detection accuracy"
+        ],
+        [
+          "100+",
+          "users supported"
+        ],
+        [
+          "MoU",
+          "signed with Manipur IT Hub"
+        ]
+      ],
+      "stack": [
+        "TensorFlow",
+        "Flutter",
+        "Firebase",
+        "Gemini API"
+      ],
+      "links": [
+        {
+          "label": "Code",
+          "href": "https://github.com/rahulsiiitm/AgriHive-Frontend"
+        },
+        {
+          "label": "Demo video",
+          "href": "https://www.youtube.com/watch?v=H99Cmcmv37c"
+        },
+        {
+          "label": "Open the app",
+          "href": "https://agrihive-c8f6b.web.app"
+        }
+      ]
+    }
+  ],
+  "experience": [
+    {
+      "organization": "AliveHire",
+      "role": "UI/UX Designer Intern / May – August 2025",
+      "description": "Worked on product design and user experience, building 30+ Figma components and contributing to improvements in onboarding and conversion.",
+      "figures": [
+        [
+          "30+",
+          "Figma components"
+        ],
+        [
+          "−20%",
+          "onboarding time"
+        ],
+        [
+          "+12%",
+          "conversions"
+        ]
+      ],
+      "tools": [
+        "Figma",
+        "Prototyping",
+        "UX research"
+      ]
+    },
+    {
+      "organization": "IIT Roorkee",
+      "role": "Applied AI Intern / June – July 2026",
+      "description": "Built and deployed Sutra, a RAG-based assistant for Academic Affairs, designed to answer questions using institutional documents and grounded responses.",
+      "figures": [
+        [
+          "30",
+          "testers at once"
+        ],
+        [
+          "2→1",
+          "assistants merged"
+        ]
+      ],
+      "tools": [
+        "FastAPI",
+        "Qdrant",
+        "TEI",
+        "Docker"
+      ]
+    },
+    {
+      "organization": "Magic Hour",
+      "role": "AI Prototyping Intern / September 2026 – Present",
+      "description": "Working on generative AI video workflows and creative pipelines, exploring how AI capabilities can become practical product experiences.",
+      "figures": [
+        [
+          "2,300+",
+          "tests passing"
+        ],
+        [
+          "14",
+          "caption styles"
+        ],
+        [
+          "W24",
+          "Y Combinator batch"
+        ]
+      ],
+      "tools": [
+        "Python",
+        "OpenCV",
+        "CLIP",
+        "Video AI"
+      ]
+    },
+    {
+      "organization": "IIIT Manipur",
+      "role": "B.Tech / Computer Science & Engineering (AI & Data Science) / 2023 – 2027",
+      "description": "Studying computer science with a focus on artificial intelligence, data science and building software systems.",
+      "figures": [
+        [
+          "2027",
+          "graduating class"
+        ],
+        [
+          "B.Tech",
+          "Computer Science"
+        ]
+      ],
+      "tools": [
+        "AI",
+        "Data science",
+        "Robotics"
+      ]
+    }
+  ],
+  "achievements": [
+    {
+      "name": "NER Hackathon",
+      "result": "Top 60 / Teams nationwide",
+      "text": "Recognised among the top 60 teams nationwide."
+    },
+    {
+      "name": "Udbhav",
+      "result": "Finalist / Inter-IIIT 2026",
+      "text": "Reached the finalist stage of the inter-IIIT competition."
+    },
+    {
+      "name": "Hackoverflow",
+      "result": "Winner",
+      "text": "Won the Hackoverflow competition."
+    },
+    {
+      "name": "AgriHive",
+      "result": "MoU / Manipur IT Hub",
+      "text": "AgriHive secured an MoU with Manipur IT Hub."
+    }
+  ],
+  "skills": [
+    {
+      "category": "Languages",
+      "items": [
+        "Python",
+        "C++",
+        "TypeScript",
+        "JavaScript",
+        "Dart",
+        "SQL"
+      ]
+    },
+    {
+      "category": "AI & Machine Learning",
+      "items": [
+        "PyTorch",
+        "TensorFlow",
+        "RAG",
+        "Computer Vision",
+        "Multimodal AI",
+        "NLP",
+        "Reinforcement Learning"
+      ]
+    },
+    {
+      "category": "Backend & Data",
+      "items": [
+        "FastAPI",
+        "Flask",
+        "PostgreSQL",
+        "Firebase",
+        "Qdrant"
+      ]
+    },
+    {
+      "category": "Product & Infrastructure",
+      "items": [
+        "Next.js",
+        "Flutter",
+        "Docker",
+        "Git",
+        "Figma"
+      ]
+    },
+    {
+      "category": "Robotics & Edge",
+      "items": [
+        "ROS 2",
+        "OpenCV",
+        "PX4",
+        "Gazebo",
+        "SLAM"
+      ]
+    }
+  ],
+  "hobbies": {
+    "text": "Outside engineering, I’m usually sketching, exploring design, playing basketball or getting lost in a game. I enjoy the creative side of building just as much as the technical side.",
+    "instagram": {
+      "handle": "@sk3tchmeout",
+      "url": "https://www.instagram.com/sk3tchmeout/"
+    },
+    "drawings": [
+      "The eye",
+      "Cat and butterfly",
+      "Spider-Man",
+      "The wolf",
+      "The leopard",
+      "The beast"
+    ],
+    "games": [
+      "Elden Ring",
+      "Sekiro: Shadows Die Twice",
+      "Black Myth: Wukong",
+      "Ghost of Tsushima",
+      "Hollow Knight: Silksong",
+      "Marvel’s Spider-Man Remastered",
+      "Resident Evil Village",
+      "Stellar Blade",
+      "Kena: Bridge of Spirits"
+    ]
+  }
+}

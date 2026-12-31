@@ -8,9 +8,10 @@ from typing import Any, AsyncGenerator, Callable, Dict, List, Optional, Tuple, c
 from openai import AsyncOpenAI
 
 from models.schemas import Message
+from services.garage import get_garage_prompt, get_garage_small_talk_prompt
 from services.knowledge import get_small_talk_prompt, get_system_prompt
 from services.small_talk import is_small_talk, without_typos
-from services.tools import OPENAI_TOOLS, execute_tool
+from services.tools import execute_tool, tools_for
 
 MAX_TOOL_ROUNDS = 4
 MAX_REPLY_TOKENS = 1200
@@ -41,6 +42,12 @@ def _recent_history(messages: List[Message]) -> List[Dict[str, Any]]:
     return kept[::-1]
 
 
+def _typed_by_visitor(email: str, history: List[Dict[str, Any]]) -> bool:
+    """Models sometimes make up an address instead of asking for one."""
+    email = email.strip().lower()
+    return bool(email) and any(turn["role"] == "user" and email in turn["content"].lower() for turn in history)
+
+
 class CutOffReplyError(Exception):
     """A model stopped partway through a reply."""
 
@@ -57,16 +64,23 @@ async def _openai_compatible_generator(
     api_key_env: str,
     model: str,
     session_id: Optional[str],
+    site: str = "portfolio",
 ) -> AsyncGenerator[str, None]:
     client = AsyncOpenAI(base_url=base_url, api_key=os.environ.get(api_key_env, ""), max_retries=0)
     history = _recent_history(messages_data)
     just_chatting = is_small_talk(history)
     if just_chatting:
         history = [{**turn, "content": without_typos(turn["content"])} if turn["role"] == "user" else turn for turn in history]
-    system_prompt = get_small_talk_prompt() if just_chatting else get_system_prompt()
+    if site == "garage":
+        latest = str(history[-1]["content"]) if history else ""
+        system_prompt = get_garage_small_talk_prompt(latest) if just_chatting else get_garage_prompt(latest)
+    else:
+        system_prompt = get_small_talk_prompt() if just_chatting else get_system_prompt()
     formatted_messages: List[Dict[str, Any]] = [{"role": "system", "content": system_prompt}, *history]
     # Small talk needs no lookups, and leaving the tools out keeps the request small.
-    tool_options: Dict[str, Any] = {} if just_chatting else {"tools": OPENAI_TOOLS}
+    options: Dict[str, Any] = {} if just_chatting else {"tools": tools_for(site)}
+    if site == "garage" and not just_chatting:
+        options["temperature"] = 0.6  # facts first: at the usual 1 it adds details of its own
 
     yielded_any = False
     used_tools = False
@@ -78,7 +92,7 @@ async def _openai_compatible_generator(
                 messages=formatted_messages,
                 stream=True,
                 max_tokens=MAX_REPLY_TOKENS,
-                **tool_options,
+                **options,
             ),
         )
         tool_calls_accumulator: Dict[int, Dict[str, Any]] = {}
@@ -152,7 +166,10 @@ async def _openai_compatible_generator(
                 args = {}
             if not isinstance(args, dict):
                 args = {}
-            result = await execute_tool(func_name, args, session_id=session_id)
+            if site == "garage" and func_name == "notify_chief_of_lead" and not _typed_by_visitor(str(args.get("email", "")), history):
+                result = "NOT sent: the visitor has not given an email address. Ask for it, and say nothing was sent yet."
+            else:
+                result = await execute_tool(func_name, args, session_id=session_id)
             formatted_messages.append({
                 "role": "tool",
                 "tool_call_id": tc["id"],
@@ -163,17 +180,18 @@ async def _openai_compatible_generator(
         yield "I stopped a repeated tool loop before it could waste more time. Try a narrower request."
 
 
-ProviderFactory = Callable[[List[Message], Optional[str]], AsyncGenerator[str, None]]
+ProviderFactory = Callable[..., AsyncGenerator[str, None]]
 
 
 def _provider(base_url: str, api_key_env: str, model: str) -> ProviderFactory:
-    def factory(messages: List[Message], session_id: Optional[str] = None) -> AsyncGenerator[str, None]:
+    def factory(messages: List[Message], session_id: Optional[str] = None, site: str = "portfolio") -> AsyncGenerator[str, None]:
         return _openai_compatible_generator(
             messages,
             base_url=base_url,
             api_key_env=api_key_env,
             model=model,
             session_id=session_id,
+            site=site,
         )
 
     return factory
@@ -211,9 +229,10 @@ PROVIDER_SPECS = (
 SMALL_TALK_FIRST_TOKEN_TIMEOUT = 8.0
 
 
-def providers_for(messages: List[Message]) -> Tuple[ProviderSpec, ...]:
-    """Gemini sounds most like a person in small talk, so it goes first there. Questions keep the usual order."""
-    if not is_small_talk(_recent_history(messages)):
+def providers_for(messages: List[Message], site: str = "portfolio") -> Tuple[ProviderSpec, ...]:
+    """Gemini sounds most like a person in small talk, so it goes first there. Questions keep the usual order.
+    In the garage it always goes first: its character there was written and tried out with Gemini."""
+    if site != "garage" and not is_small_talk(_recent_history(messages)):
         return PROVIDER_SPECS
     chatty = [replace(p, first_token_timeout=SMALL_TALK_FIRST_TOKEN_TIMEOUT) for p in PROVIDER_SPECS if p.name == "Gemini"]
     return (*chatty, *(p for p in PROVIDER_SPECS if p.name != "Gemini"))

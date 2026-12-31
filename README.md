@@ -71,6 +71,8 @@ UPSTASH_REDIS_REST_URL=your_upstash_url
 UPSTASH_REDIS_REST_TOKEN=your_upstash_token
 ```
 
+Zero serves two sites: the portfolio and the 3D garage. A chat request says which one with `"site": "garage"`, and each has its own facts. `zero-backend/data/garage.json` is written by `scripts/export_zero_facts.mjs` in the garage project, so change the facts there. New addresses go into `ALLOWED_ORIGINS` in `core/config.py`.
+
 A provider without a key is skipped. Without `LEAD_WEBHOOK_URL`, ZERO tells visitors their message was not delivered.
 
 Behind a proxy the server needs `TRUST_PROXY_HEADERS=true` so each visitor gets their own rate limit. On Render this is on by default.

@@ -2,6 +2,7 @@ import asyncio
 import ipaddress
 import os
 import time
+from functools import partial
 from typing import AsyncGenerator, Optional
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -320,10 +321,10 @@ async def chat_endpoint(request: Request, body: ChatRequest) -> StreamingRespons
                 schedule(log_message(session_id, "user", user_text))
 
     selection_started_at = time.perf_counter()
-    for provider in providers_for(messages):
+    for provider in providers_for(messages, body.site):
         provider_name = provider.name
         model_name = provider.model
-        factory = provider.factory
+        factory = partial(provider.factory, site="garage") if body.site == "garage" else provider.factory
         api_key = os.environ.get(provider.api_key_env)
         if not api_key:
             continue
@@ -344,6 +345,11 @@ async def chat_endpoint(request: Request, body: ChatRequest) -> StreamingRespons
         )
         if response is not None:
             return response
+
+    # The garage has its own ready answers for this moment, and they fit its pages.
+    if body.site == "garage":
+        schedule(log_event("all_providers_unavailable", session_id=session_id))
+        raise HTTPException(status_code=503, detail="Zero has no model to answer with right now.")
 
     async def fallback_stream() -> AsyncGenerator[str, None]:
         fallback_msg = build_local_fallback(messages)

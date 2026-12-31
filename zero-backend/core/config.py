@@ -27,6 +27,10 @@ TRUST_PROXY_HEADERS = (
 
 ALLOWED_ORIGINS = [
     "https://rahul.aishtrex.com",
+    # The 3D garage, today and at its own domain.
+    "https://garage-portfolio-weld.vercel.app",
+    "https://rahul2k4.com",
+    "https://www.rahul2k4.com",
     "http://localhost:3000",
     "http://localhost:3001",
 ]
